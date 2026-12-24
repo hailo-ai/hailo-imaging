@@ -24,7 +24,7 @@ like capturing frames and extracting VSM data.
 - **width** (*int*): Width of the output frame. Default: 3840.
 - **height** (*int*): Height of the output frame. Default: 2160.
 - **format** (*str*): Format of the output frame.
-  - **SDR formats**: nv12, rgb, yuy2, raw_rggb12p, raw_rggb12, raw_gbrg12
+  - **SDR formats**: nv12, rgb, yuy2, raw_rggb12p, raw_rggb12, raw_gbrg12, raw_bggr12p, raw_bggr12, raw_grbg12p, raw_grbg12
   - **HDR formats**: nv12, rgb, yuy2, raw_rggb12p_3dol, raw_rggb12_3dol, raw_rggb12p_2dol, raw_rggb12_2dol, raw_gbrg12_2dol
   - Default: nv12.
 - **device** (*str*): Path of the video device to test. Default: /dev/video0.
@@ -71,7 +71,7 @@ It saves the captured frames to `capture.out` and extracts VSM data to `vsm.out`
 Before running the tool for raw capture, ensure that the sensor is preconfigured with the desired parameters.
 For example:
 ```sh
-hailo_ctrl -d $(find_subdevice_path.sh imx) -c exposure=150000
+hailo_ctrl -d $(find_subdevice_path.sh --sensor) -c exposure=150000
 ```
 Then, run the raw capture tool with the following command:
 ```sh

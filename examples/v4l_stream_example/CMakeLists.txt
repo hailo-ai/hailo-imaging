@@ -27,6 +27,7 @@ if(${DUMMY_BUILD} STREQUAL 0)
         ${platform_libs}
         ${LIB_PTHREAD_NAME}
         m
+        mediactl
     )
 
     link_directories(

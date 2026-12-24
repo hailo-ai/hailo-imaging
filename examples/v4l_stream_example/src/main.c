@@ -13,6 +13,7 @@
 #include <sys/ioctl.h>
 #include <time.h>
 #include <linux/v4l2-subdev.h>
+#include <mediactl/mediactl.h>
 #include "../../../common/ioctl_cmds.h"
 
 #define MAX_NUM_OF_PLANES (3)
@@ -65,6 +66,26 @@ static const struct fmt sdr_fmts[] = { {
 			  {
 			      .name = "raw_gbrg12",
 			      .pix_fmt = V4L2_PIX_FMT_SGBRG12,
+			      .num_planes = 1,
+		      },
+		      {
+			      .name = "raw_bggr12p",
+			      .pix_fmt = V4L2_PIX_FMT_SBGGR12P,
+			      .num_planes = 1,
+		      },
+		      {
+			      .name = "raw_bggr12",
+			      .pix_fmt = V4L2_PIX_FMT_SBGGR12,
+			      .num_planes = 1,
+		      },
+		      {
+			      .name = "raw_grbg12p",
+			      .pix_fmt = V4L2_PIX_FMT_SGRBG12P,
+			      .num_planes = 1,
+		      },
+		      {
+			      .name = "raw_grbg12",
+			      .pix_fmt = V4L2_PIX_FMT_SGRBG12,
 			      .num_planes = 1,
 		      } };
 
@@ -166,7 +187,7 @@ struct __args {
 		.name = "format",
 		.type = STR,
 		.data.s = "nv12",
-		.help = "format of output frame. SDR formats: nv12, rgb, yuy2, raw_rggb12p, raw_rggb12, raw_gbrg12. HDR formats: nv12, rgb, yuy2, raw_rggb12p_3dol (3 planes), raw_rggb12_3dol (3 planes), raw_rggb12p_2dol (2 planes), raw_rggb12_2dol (2 planes), raw_gbrg12_2dol (2 planes)",
+		.help = "format of output frame. SDR formats: nv12, rgb, yuy2, raw_rggb12p, raw_rggb12, raw_gbrg12, raw_bggr12p, raw_bggr12, raw_grbg12p, raw_grbg12. HDR formats: nv12, rgb, yuy2, raw_rggb12p_3dol (3 planes), raw_rggb12_3dol (3 planes), raw_rggb12p_2dol (2 planes), raw_rggb12_2dol (2 planes), raw_gbrg12_2dol (2 planes)",
 	},
 	{
 		.name = "device",
@@ -778,34 +799,18 @@ out:
 	return ret;
 }
 
-int find_sensor_subdev() {
-    DIR *dir = opendir(SUBDEV_PATH);
-    struct dirent *entry;
+/* /dev node of the first media entity with the camera-sensor function */
+static const char *find_sensor_devname(struct media_device *media)
+{
+	unsigned int i;
 
-    if (dir == NULL) {
-        perror("opendir");
-        return -1;
-    }
+	for (i = 0; i < media_get_entities_count(media); i++) {
+		struct media_entity *entity = media_get_entity(media, i);
 
-    while ((entry = readdir(dir)) != NULL) {
-        if (strstr(entry->d_name, "v4l-subdev") != NULL) {
-            char path[512];
-            snprintf(path, sizeof(path), "%s/%s/name", SUBDEV_PATH, entry->d_name);
-
-            FILE *file = fopen(path, "r");
-            if (file != NULL) {
-                char name[64];
-                if (fscanf(file, "%s", name) == 1) {
-                    if (strncmp(name, "imx", 3) == 0) { // any imx sensor
-                        closedir(dir);
-                        return atoi(entry->d_name + strlen("v4l-subdev"));
-                    }
-                }
-                fclose(file);
-            }
-        }
-    }
-	return -1;
+		if (media_entity_get_info(entity)->type == MEDIA_ENT_F_CAM_SENSOR)
+			return media_entity_get_devname(entity);
+	}
+	return NULL;
 }
 
 int is_hdr_enabled(int fd) {
@@ -940,7 +945,8 @@ int main(int argc, char *argv[])
 	ret = -EINVAL;
 	current_fmt = NULL;
 	int hdr_enabled = -1;
-	int sensor_sd_index = -1;
+	struct media_device *media = NULL;
+	const char *sensor_devname;
 	char sd_sensor_dev_path[32] = {0};
 
 	if (argc == 2 &&
@@ -967,12 +973,17 @@ int main(int argc, char *argv[])
 		goto out;
 	}
 
-	sensor_sd_index = find_sensor_subdev();
-	if (sensor_sd_index < 0) {
+	media = media_device_new("/dev/media0");
+	if (media == NULL || media_device_enumerate(media) < 0) {
+		printf("unable to enumerate /dev/media0\n");
+		goto out;
+	}
+	sensor_devname = find_sensor_devname(media);
+	if (sensor_devname == NULL) {
 		printf("unable to find sensor subdev\n");
 		goto out;
 	}
-    snprintf(sd_sensor_dev_path, sizeof(sd_sensor_dev_path), "/dev/v4l-subdev%d", sensor_sd_index);
+	snprintf(sd_sensor_dev_path, sizeof(sd_sensor_dev_path), "%s", sensor_devname);
 
 	fd_sensor = open_device(sd_sensor_dev_path);
 
@@ -1046,5 +1057,7 @@ err_init_buffers:
 err_set_fmt:
 	close(fd_video);
 out:
+	if (media != NULL)
+		media_device_unref(media);
 	return ret;
 }
